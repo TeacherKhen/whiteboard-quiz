@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Quiz Bee Pro - Teacher Khen</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Andika&display=swap');
+        :root { --team-a: #2196F3; --team-b: #F44336; --kids-font: 'Andika', 'Comic Sans MS', sans-serif; }
+        
+        body, html { margin: 0; padding: 0; width: 100vw; height: 100vh; font-family: var(--kids-font); color: white; overflow: hidden; background: #000; touch-action: none; -webkit-user-select: none; user-select: none; }
+        
+        #setup-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #1a1a1a; z-index: 2000; display: flex; flex-direction: column; }
+        .setup-header { padding: 20px; background: #222; border-bottom: 2px solid #333; text-align: center; }
+        .setup-content { flex: 1; overflow-y: auto; padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }
+        .setup-footer { padding: 20px; background: #222; border-top: 2px solid #333; display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+        .q-input-card { background: #333; padding: 10px; border-radius: 12px; border: 2px solid #444; position: relative; }
+        .q-num-label { position: absolute; top: 5px; right: 10px; font-size: 0.7rem; color: #666; }
+        
+        .q-input-card textarea { 
+            width: 100%; height: 90px; margin-bottom: 5px; background: #000; color: #fff; 
+            border: 1px solid #555; padding: 8px; border-radius: 6px; box-sizing: border-box; 
+            font-family: var(--kids-font); resize: none; font-size: 0.9rem; line-height: 1.2;
+        }
+        
+        .img-preview-box { width: 100%; height: 70px; background: #111; border: 2px dashed #666; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 11px; overflow: hidden; border-radius: 6px; color: #aaa; text-align: center; position: relative; }
+        .img-preview-box img, .img-preview-box video { max-height: 100%; max-width: 100%; }
+
+        header { height: 95px; background: #2d2d2d; border-bottom: 4px solid #444; display: flex; align-items: center; justify-content: space-between; padding: 0 15px; flex-shrink: 0; }
+        #game-container { display: flex; flex-direction: column; height: 100vh; visibility: hidden; }
+        #main-split { display: flex; flex: 1; gap: 8px; padding: 8px; overflow: hidden; }
+
+        .team-column { flex: 1; display: flex; flex-direction: column; border-radius: 20px; background: white; overflow: hidden; position: relative; border: 5px solid transparent; }
+        .team-a { border-color: var(--team-a); }
+        .team-b { border-color: var(--team-b); }
+
+        .scoreboard { background: #333; display: flex; justify-content: space-between; align-items: center; padding: 5px 15px; color: white; }
+        .score-val { font-size: 1.8rem; font-weight: bold; margin: 0 10px; }
+        .score-btn { background: white; border: none; border-radius: 50%; width: 30px; height: 30px; font-weight: bold; cursor: pointer; color: #333; touch-action: manipulation; }
+
+        .scroll-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+        
+        .floating-question { 
+            width: 100%; min-height: 180px; max-height: 280px; padding: 15px; background: #fff; border-bottom: 2px dashed #ccc; 
+            display: flex; align-items: center; justify-content: center; gap: 15px; box-sizing: border-box; flex-shrink: 0; overflow: hidden;
+            position: relative;
+        }
+
+        .reveal-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #eee; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #555; font-size: 1.2rem; font-weight: bold; text-align: center;
+        }
+        .reveal-icon { font-size: 3rem; margin-bottom: 10px; }
+
+        .q-media-float { height: 170px; max-width: 40%; object-fit: contain; border-radius: 8px; display: none; background: #000; }
+        .q-text-float { font-size: clamp(1rem, 3.2vw, 1.6rem); font-weight: bold; color: #222; text-align: center; line-height: 1.3; flex: 1; white-space: pre-wrap; }
+
+        .speak-btn {
+            position: absolute; bottom: 5px; right: 5px; background: #FFEB3B; color: #000;
+            border: 1.5px solid #000; border-radius: 50%; width: 40px; height: 40px;
+            font-size: 1.2rem; cursor: pointer; z-index: 10; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2); touch-action: manipulation;
+        }
+
+        .canvas-wrap { flex: 1; position: relative; touch-action: none; background: #fafafa; }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+        .bottom-controls { background: #f0f0f0; padding: 8px; display: flex; flex-direction: column; gap: 5px; border-top: 3px solid #ddd; }
+        .tool-row { display: flex; gap: 5px; align-items: center; }
+        .tool-btn { flex: 1; padding: 10px 5px; font-weight: bold; border: none; border-radius: 10px; cursor: pointer; color: white; font-family: var(--kids-font); font-size: 0.8rem; touch-action: manipulation; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+        .active-tool { outline: 4px solid #FFC107; }
+        
+        .size-slider { width: 100%; margin: 5px 0; accent-color: #333; }
+        
+        .palette { display: flex; gap: 4px; justify-content: center; margin-bottom: 5px; flex-wrap: wrap; padding: 2px; }
+        .color-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+        .color-swatch.active { border-color: #000; scale: 1.2; box-shadow: 0 2px 4px rgba(0,0,0,0.4); }
+
+        .header-btn { padding: 8px 12px; background: #555; border: none; border-radius: 8px; cursor: pointer; color: white; font-family: var(--kids-font); touch-action: manipulation; }
+        
+        .timer-section { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.4); padding: 5px 12px; border-radius: 12px; }
+        .timer-display-big { font-family: monospace; font-size: 1.8rem; font-weight: bold; color: #FFEB3B; width: 85px; text-align: center; }
+        .battery-container { width: 60px; height: 15px; border: 2px solid #ddd; border-radius: 4px; background: #111; overflow: hidden; }
+        .battery-level { height: 100%; width: 100%; background: #4CAF50; transition: width 1s linear; }
+        .timer-box { width: 38px; height: 30px; background: #000; color: #FFEB3B; border: 1px solid #FFEB3B; text-align: center; font-size: 1.1rem; border-radius: 4px; }
+
+        .finish-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.95); z-index: 100; display: none; flex-direction: column; align-items: center; justify-content: center; color: #333; }
+        .hidden-team { display: none !important; }
+        .music-ctrl { display:flex; flex-direction:column; gap:2px; align-items:center; }
+        .vol-slider { width: 50px; height: 4px; accent-color: #673AB7; margin-top: 2px; }
+        .sync-btn { background: #FF5722 !important; border: 2px solid white !important; }
+    </style>
+</head>
+<body>
+
+    <div id="setup-modal">
+        <div class="setup-header">
+            <h1 style="margin:0; color: #2196F3;">Teacher Khen's Learning Hub</h1>
+            <p style="margin:5px 0 0; color:#888;">Quiz Bee Pro - Sync Fixed</p>
+        </div>
+        <div class="setup-content" id="setup-grid"></div>
+        <div class="setup-footer">
+            <button class="header-btn" style="background:#4CAF50; font-weight:bold;" onpointerdown="startGame()">START GAME 🚀</button>
+            <button class="header-btn" style="background:#2196F3;" onpointerdown="exportData()">💾 SAVE TO FILE</button>
+            <button class="header-btn" style="background:#9C27B0;" onclick="document.getElementById('import-input').click()">📂 LOAD FROM FILE</button>
+            <input type="file" id="import-input" style="display:none" accept=".json" onchange="importData(event)">
+            <button class="header-btn" style="background:#FF9800;" onpointerdown="shuffleBank()">🔀 SHUFFLE</button>
+            <button class="header-btn" style="background:#f44336;" onpointerdown="clearAllData()">WIPE ALL DATA</button>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <header>
+            <div style="display:flex; flex-direction:column; gap:4px;">
+                <button class="header-btn" onpointerdown="exitToSetup()">⚙️ SETUP</button>
+                <div style="display:flex; gap:2px;">
+                    <button class="header-btn" id="file-status-btn" style="background:#9C27B0; font-size:0.7rem; padding:4px;" onclick="document.getElementById('music-upload').click()">📁 MP3 (Empty)</button>
+                    <div class="music-ctrl">
+                        <button class="header-btn" id="music-btn" style="background:#673AB7; font-size:0.7rem; padding:4px;" onpointerdown="toggleMusic()">🎵 PLAY</button>
+                        <input type="range" class="vol-slider" min="0" max="1" step="0.01" value="1" oninput="updateMusicVol(this.value)">
+                    </div>
+                </div>
+                <input type="file" id="music-upload" accept="audio/*" style="display:none" onchange="handleMusicUpload(event)">
+            </div>
+            
+            <div style="display:flex; flex-direction:column; gap:5px;">
+               <div class="timer-section">
+                    <div id="timer-display" class="timer-display-big">01:00</div>
+                    <div class="battery-container"><div class="battery-level" id="battery-level"></div></div>
+                    <div style="display:flex; gap:2px;">
+                        <input type="number" id="m-in" value="01" min="0" class="timer-box">
+                        <input type="number" id="s-in" value="00" min="0" class="timer-box">
+                    </div>
+                    <button class="header-btn" style="background:#2e7d32; border-radius:50%; width:35px; height:35px;" onpointerdown="startTimer()">▶</button>
+                    <button class="header-btn" style="background:#d32f2f; border-radius:50%; width:35px; height:35px;" onpointerdown="stopTimer()">⏹</button>
+                </div>
+                <button class="header-btn" id="sync-toggle" style="background:#555; font-size: 0.7rem; height:22px; padding:0;" onpointerdown="toggleSync()">🔗 SYNC QUESTIONS: OFF</button>
+            </div>
+
+            <button class="header-btn" id="mode-toggle" style="background:#333;" onpointerdown="toggleMode()">🔄 SOLO</button>
+        </header>
+
+        <div id="main-split">
+            <div class="team-column team-a" id="col-a">
+                <div class="scoreboard" style="background: var(--team-a);">
+                    <span>TEAM A</span>
+                    <div><button class="score-btn" onpointerdown="changeScore('a', -1)">-</button><span class="score-val" id="score-a">0</span><button class="score-btn" onpointerdown="changeScore('a', 1)">+</button></div>
+                </div>
+                <div class="finish-overlay" id="finish-a"><h1>TEAM A FINISHED! 🏆</h1><button class="header-btn" style="background:var(--team-a)" onpointerdown="resetTeam('a')">RESTART TEAM A</button></div>
+                <div class="scroll-content">
+                    <div class="floating-question" id="q-box-a">
+                        <div class="reveal-overlay" id="reveal-overlay-a"><div class="reveal-icon">❓</div><div>TAP NEXT TO REVEAL</div></div>
+                        <img class="q-media-float" id="img-a">
+                        <video class="q-media-float" id="vid-a" loop muted playsinline></video>
+                        <div class="q-text-float" id="text-a">READY?</div>
+                        <button class="speak-btn" onpointerdown="speakText('a')">🔊</button>
+                    </div>
+                    <div class="canvas-wrap"><canvas id="canvas-a"></canvas></div>
+                </div>
+                <div class="bottom-controls">
+                    <div class="palette" id="palette-a">
+                        <div class="color-swatch active" style="background:#000" onclick="setColor('a','#000',this)"></div>
+                        <div class="color-swatch" style="background:#f44336" onclick="setColor('a','#f44336',this)"></div>
+                        <div class="color-swatch" style="background:#FF9800" onclick="setColor('a','#FF9800',this)"></div>
+                        <div class="color-swatch" style="background:#FFEB3B" onclick="setColor('a','#FFEB3B',this)"></div>
+                        <div class="color-swatch" style="background:#4CAF50" onclick="setColor('a','#4CAF50',this)"></div>
+                        <div class="color-swatch" style="background:#00BCD4" onclick="setColor('a','#00BCD4',this)"></div>
+                        <div class="color-swatch" style="background:#2196F3" onclick="setColor('a','#2196F3',this)"></div>
+                        <div class="color-swatch" style="background:#9C27B0" onclick="setColor('a','#9C27B0',this)"></div>
+                        <div class="color-swatch" style="background:#E91E63" onclick="setColor('a','#E91E63',this)"></div>
+                        <div class="color-swatch" style="background:#795548" onclick="setColor('a','#795548',this)"></div>
+                    </div>
+                    <input type="range" class="size-slider" id="size-a" min="2" max="50" value="8">
+                    <div class="tool-row">
+                        <button class="tool-btn active-tool" id="pen-a" style="background:#444" onpointerdown="setTool('a', 'pen')"><span>✏️</span>PEN</button>
+                        <button class="tool-btn" id="eraser-a" style="background:#777" onpointerdown="setTool('a', 'eraser')"><span>🧽</span>ERASE</button>
+                        <button class="tool-btn" style="background:#d32f2f" onpointerdown="clearCanvas('a')"><span>🗑️</span>CLEAR</button>
+                        <button class="tool-btn" style="background:#2e7d32; flex:1.5" onpointerdown="handleNext('a')"><span>➔</span>NEXT</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="team-column team-b" id="col-b">
+                <div class="scoreboard" style="background: var(--team-b);">
+                    <span>TEAM B</span>
+                    <div><button class="score-btn" onpointerdown="changeScore('b', -1)">-</button><span class="score-val" id="score-b">0</span><button class="score-btn" onpointerdown="changeScore('b', 1)">+</button></div>
+                </div>
+                <div class="finish-overlay" id="finish-b"><h1>TEAM B FINISHED! 🏆</h1><button class="header-btn" style="background:var(--team-b)" onpointerdown="resetTeam('b')">RESTART TEAM B</button></div>
+                <div class="scroll-content">
+                    <div class="floating-question" id="q-box-b">
+                        <div class="reveal-overlay" id="reveal-overlay-b"><div class="reveal-icon">❓</div><div>TAP NEXT TO REVEAL</div></div>
+                        <img class="q-media-float" id="img-b">
+                        <video class="q-media-float" id="vid-b" loop muted playsinline></video>
+                        <div class="q-text-float" id="text-b">READY?</div>
+                        <button class="speak-btn" onpointerdown="speakText('b')">🔊</button>
+                    </div>
+                    <div class="canvas-wrap"><canvas id="canvas-b"></canvas></div>
+                </div>
+                <div class="bottom-controls">
+                    <div class="palette" id="palette-b">
+                        <div class="color-swatch active" style="background:#000" onclick="setColor('b','#000',this)"></div>
+                        <div class="color-swatch" style="background:#f44336" onclick="setColor('b','#f44336',this)"></div>
+                        <div class="color-swatch" style="background:#FF9800" onclick="setColor('b','#FF9800',this)"></div>
+                        <div class="color-swatch" style="background:#FFEB3B" onclick="setColor('b','#FFEB3B',this)"></div>
+                        <div class="color-swatch" style="background:#4CAF50" onclick="setColor('b','#4CAF50',this)"></div>
+                        <div class="color-swatch" style="background:#00BCD4" onclick="setColor('b','#00BCD4',this)"></div>
+                        <div class="color-swatch" style="background:#2196F3" onclick="setColor('b','#2196F3',this)"></div>
+                        <div class="color-swatch" style="background:#9C27B0" onclick="setColor('a','#9C27B0',this)"></div>
+                        <div class="color-swatch" style="background:#E91E63" onclick="setColor('b','#E91E63',this)"></div>
+                        <div class="color-swatch" style="background:#795548" onclick="setColor('b','#795548',this)"></div>
+                    </div>
+                    <input type="range" class="size-slider" id="size-b" min="2" max="50" value="8">
+                    <div class="tool-row">
+                        <button class="tool-btn active-tool" id="pen-b" style="background:#444" onpointerdown="setTool('b', 'pen')"><span>✏️</span>PEN</button>
+                        <button class="tool-btn" id="eraser-b" style="background:#777" onpointerdown="setTool('b', 'eraser')"><span>🧽</span>ERASE</button>
+                        <button class="tool-btn" style="background:#d32f2f" onpointerdown="clearCanvas('b')"><span>🗑️</span>CLEAR</button>
+                        <button class="tool-btn" style="background:#2e7d32; flex:1.5" onpointerdown="handleNext('b')"><span>➔</span>NEXT</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <audio id="bg-audio" loop></audio>
+
+    <script>
+        const currentFileName = window.location.pathname.split('/').pop() || "default_quiz";
+        const DB_NAME = "QuizBee_" + currentFileName.replace(/[^a-z0-9]/gi, '_');
+        
+        let db;
+        const bgAudio = document.getElementById('bg-audio');
+        let userVol = 1.0;
+        let isSynced = false;
+        let currentQ = null; // Track actual question object for syncing
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let alarmInterval = null;
+
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = e => { 
+            db = e.target.result; 
+            db.createObjectStore("questions", { keyPath: "id" }); 
+            db.createObjectStore("assets", { keyPath: "name" });
+        };
+        request.onsuccess = e => { 
+            db = e.target.result; 
+            loadFromDB(); 
+            loadMusicFromDB(); 
+        };
+
+        function updateMusicVol(val) { userVol = val; bgAudio.volume = val; }
+
+        function toggleSync() { 
+            isSynced = !isSynced; 
+            const btn = document.getElementById('sync-toggle'); 
+            btn.innerText = isSynced ? "🔗 SYNC QUESTIONS: ON" : "🔗 SYNC QUESTIONS: OFF"; 
+            btn.classList.toggle('sync-btn'); 
+
+            // IMMEDIATE ACTION: If turned on mid-game, align Team B to Team A immediately
+            if (isSynced && document.getElementById('game-container').style.visibility === 'visible') {
+                decks.b = JSON.parse(JSON.stringify(decks.a));
+                syncUI('a', 'b');
+            }
+        }
+
+        // Helper to clone visual state from one team to another
+        function syncUI(from, to) {
+            const text = document.getElementById(`text-${from}`).innerText;
+            const img = document.getElementById(`img-${from}`).src;
+            const imgDisp = document.getElementById(`img-${from}`).style.display;
+            const vid = document.getElementById(`vid-${from}`).src;
+            const vidDisp = document.getElementById(`vid-${from}`).style.display;
+            
+            document.getElementById(`text-${to}`).innerText = text;
+            document.getElementById(`img-${to}`).src = img;
+            document.getElementById(`img-${to}`).style.display = imgDisp;
+            document.getElementById(`vid-${to}`).src = vid;
+            document.getElementById(`vid-${to}`).style.display = vidDisp;
+            
+            isHidden[to] = isHidden[from];
+            document.getElementById(`reveal-overlay-${to}`).style.display = isHidden[from] ? 'flex' : 'none';
+            if (!isHidden[to] && vidDisp === 'block') document.getElementById(`vid-${to}`).play();
+        }
+
+        function exportData() {
+            const data = { bank: bank, music: null };
+            const tx = db.transaction("assets", "readonly");
+            tx.objectStore("assets").get("bg_music").onsuccess = e => {
+                if (e.target.result) data.music = e.target.result.data;
+                const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `QuizBee_Backup_${new Date().toLocaleDateString()}.json`;
+                a.click();
+            };
+        }
+
+        function importData(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async ev => {
+                const data = JSON.parse(ev.target.result);
+                bank = data.bank;
+                const tx = db.transaction(["questions", "assets"], "readwrite");
+                bank.forEach(q => tx.objectStore("questions").put(q));
+                if (data.music) tx.objectStore("assets").put({name: "bg_music", data: data.music});
+                tx.oncomplete = () => location.reload();
+            };
+            reader.readAsText(file);
+        }
+
+        function handleMusicUpload(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    const blob = new Blob([ev.target.result], {type: file.type});
+                    db.transaction("assets", "readwrite").objectStore("assets").put({name: "bg_music", data: blob});
+                    bgAudio.src = URL.createObjectURL(blob);
+                    updateFileStatus(true);
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        }
+
+        function loadMusicFromDB() {
+            if(!db) return;
+            const tx = db.transaction("assets", "readonly");
+            tx.objectStore("assets").get("bg_music").onsuccess = e => { 
+                if(e.target.result && e.target.result.data) { 
+                    bgAudio.src = URL.createObjectURL(e.target.result.data); 
+                    updateFileStatus(true);
+                }
+            };
+        }
+
+        function updateFileStatus(loaded) {
+            const btn = document.getElementById('file-status-btn');
+            btn.innerText = loaded ? "📁 MP3 (Loaded)" : "📁 MP3 (Empty)";
+            btn.style.background = loaded ? "#4CAF50" : "#9C27B0";
+        }
+
+        function toggleMusic() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            if (!bgAudio.src) return alert("Upload music first!");
+            if (bgAudio.paused) { bgAudio.play(); document.getElementById('music-btn').innerText = "⏸ PAUSE"; }
+            else { bgAudio.pause(); document.getElementById('music-btn').innerText = "🎵 PLAY"; }
+        }
+
+        let bank = Array.from({length: 30}, (_, i) => ({id: i, text: "", media: null, type: 'image'}));
+        let decks = { a: [], b: [] }, isHidden = { a: true, b: true }, scores = { a: 0, b: 0 }, timerInterval;
+
+        function saveToDB(item) { db.transaction("questions", "readwrite").objectStore("questions").put(item); }
+        function loadFromDB() {
+            db.transaction("questions", "readonly").objectStore("questions").getAll().onsuccess = e => {
+                e.target.result.forEach(item => {
+                    bank[item.id] = item;
+                    if(document.getElementById(`t-${item.id}`)) { 
+                        document.getElementById(`t-${item.id}`).value = item.text; 
+                        updatePreview(item.id, item.media, item.type); 
+                    }
+                });
+            };
+        }
+
+        const grid = document.getElementById('setup-grid');
+        for(let i=0; i<30; i++) {
+            const card = document.createElement('div'); card.className = 'q-input-card';
+            card.innerHTML = `<span class="q-num-label">${i+1}</span><textarea id="t-${i}" placeholder="Type here..." oninput="bank[${i}].text=this.value; saveToDB(bank[${i}])"></textarea><div class="img-preview-box" id="p-${i}" onclick="document.getElementById('file-${i}').click()">Media</div><input type="file" id="file-${i}" style="display:none" accept="image/*,video/*" onchange="handleFile(event, ${i})">`;
+            grid.appendChild(card);
+        }
+
+        document.addEventListener('paste', async (e) => {
+            const activeEl = document.activeElement;
+            if (activeEl && activeEl.tagName === 'TEXTAREA' && activeEl.id.startsWith('t-')) {
+                const index = activeEl.id.split('-')[1];
+                const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+                for (const item of items) {
+                    if (item.type.indexOf("image") !== -1) {
+                        const blob = item.getAsFile();
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                            bank[index].media = ev.target.result; bank[index].type = 'image';
+                            updatePreview(index, ev.target.result, 'image'); saveToDB(bank[index]);
+                        };
+                        reader.readAsDataURL(blob);
+                    }
+                }
+            }
+        });
+
+        function handleFile(e, i) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                const type = file.type.includes('video') ? 'video' : 'image';
+                reader.onload = ev => { bank[i].media = ev.target.result; bank[i].type = type; updatePreview(i, ev.target.result, type); saveToDB(bank[i]); };
+                reader.readAsDataURL(file);
+            }
+        }
+        function updatePreview(i, data, type) { const box = document.getElementById(`p-${i}`); box.innerHTML = data ? (type === 'video' ? `<video src="${data}" muted></video>` : `<img src="${data}">`) : "Media"; }
+
+        function initCanvas(id) {
+            const canvas = document.getElementById(`canvas-${id}`);
+            const ctx = canvas.getContext('2d');
+            const sizeInput = document.getElementById(`size-${id}`);
+            let tool = 'pen', color = '#000';
+            const pointers = new Map();
+            function getPos(e) { const rect = canvas.getBoundingClientRect(); return { x: (e.clientX - rect.left) * (canvas.width/rect.width), y: (e.clientY - rect.top) * (canvas.height/rect.height) }; }
+            function res() { canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; }
+            window.addEventListener('resize', res);
+            canvas.addEventListener('pointerdown', e => { e.preventDefault(); pointers.set(e.pointerId, getPos(e)); canvas.setPointerCapture(e.pointerId); });
+            canvas.addEventListener('pointermove', e => { if (!pointers.has(e.pointerId)) return; e.preventDefault(); const cur = getPos(e); const last = pointers.get(e.pointerId); 
+                ctx.strokeStyle = (tool === 'pen') ? color : '#FFF'; ctx.lineWidth = (tool === 'pen') ? sizeInput.value : (sizeInput.value * 5); 
+                ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(cur.x, cur.y); ctx.stroke(); pointers.set(e.pointerId, cur); 
+            });
+            canvas.addEventListener('pointerup', e => pointers.delete(e.pointerId));
+            return { setT: t => tool = t, setC: c => color = c, clear: () => ctx.clearRect(0,0,canvas.width,canvas.height), resize: res };
+        }
+
+        const pA = initCanvas('a'), pB = initCanvas('b');
+        function setTool(t, tool) { (t === 'a' ? pA : pB).setT(tool); document.getElementById(`pen-${t}`).className = tool==='pen'?'tool-btn active-tool':'tool-btn'; document.getElementById(`eraser-${t}`).className = tool==='eraser'?'tool-btn active-tool':'tool-btn'; }
+        function setColor(t, color, el) { (t === 'a' ? pA : pB).setC(color); const swatches = el.parentElement.querySelectorAll('.color-swatch'); swatches.forEach(s => s.classList.remove('active')); el.classList.add('active'); setTool(t, 'pen'); }
+        function clearCanvas(t) { (t === 'a' ? pA : pB).clear(); }
+
+        function startGame() {
+            const active = bank.filter(q => q.text || q.media);
+            if(!active.length) return alert("Add questions first!");
+            decks.a = active.map(x => ({...x})).sort(() => Math.random() - 0.5);
+            
+            // AUTOMATIC QUESTION MATCHING IF SYNC IS ON
+            if (isSynced) {
+                decks.b = JSON.parse(JSON.stringify(decks.a));
+            } else {
+                decks.b = active.map(x => ({...x})).sort(() => Math.random() - 0.5);
+            }
+            
+            document.getElementById('setup-modal').style.display = 'none';
+            document.getElementById('game-container').style.visibility = 'visible';
+            setTimeout(() => { pA.resize(); pB.resize(); prepNext('a'); prepNext('b'); }, 100);
+        }
+
+        function handleNext(team) {
+            if (isSynced) {
+                if (isHidden.a || isHidden.b) {
+                    document.getElementById(`reveal-overlay-a`).style.display = 'none'; 
+                    document.getElementById(`reveal-overlay-b`).style.display = 'none'; 
+                    isHidden.a = isHidden.b = false;
+                } else {
+                    prepNext('a');
+                    prepNext('b');
+                }
+            } else {
+                if (isHidden[team]) { 
+                    document.getElementById(`reveal-overlay-${team}`).style.display = 'none'; 
+                    isHidden[team] = false; 
+                } else { 
+                    prepNext(team); 
+                }
+            }
+        }
+
+        function prepNext(team) {
+            const q = decks[team].shift();
+            if(!q) { document.getElementById(`finish-${team}`).style.display = 'flex'; return; }
+            isHidden[team] = true; document.getElementById(`reveal-overlay-${team}`).style.display = 'flex';
+            document.getElementById(`text-${team}`).innerText = q.text || "";
+            const iEl = document.getElementById(`img-${team}`), vEl = document.getElementById(`vid-${team}`);
+            iEl.style.display = vEl.style.display = 'none';
+            if(q.media) { if(q.type === 'video') { vEl.src = q.media; vEl.style.display = 'block'; vEl.play().catch(()=>{}); } else { iEl.src = q.media; iEl.style.display = 'block'; } }
+            clearCanvas(team);
+        }
+
+        function speakText(team) {
+            const text = document.getElementById(`text-${team}`).innerText;
+            if (isHidden[team]) return;
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'en-US'; msg.rate = 0.8; window.speechSynthesis.speak(msg);
+        }
+
+        function startTimer() { 
+            stopAlarm(); clearInterval(timerInterval); 
+            let m = parseInt(document.getElementById('m-in').value) || 0, s = parseInt(document.getElementById('s-in').value) || 0; 
+            let total = (m * 60) + s, startVal = total; 
+            timerInterval = setInterval(() => { 
+                total--; let dm = Math.floor(total/60), ds = total%60; 
+                document.getElementById('timer-display').innerText = `${String(dm).padStart(2,'0')}:${String(ds).padStart(2,'0')}`; 
+                document.getElementById('battery-level').style.width = (total/startVal*100) + "%"; 
+                if(total <= 0) { clearInterval(timerInterval); startAlarm(); } 
+            }, 1000); 
+        }
+
+        function stopAlarm() { if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; } bgAudio.volume = userVol; }
+        function startAlarm() { 
+            if (alarmInterval) return;
+            const playFriendlyAlarm = () => { [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => setTimeout(() => playFX(f, 'sine', 0.3), i * 100)); };
+            playFriendlyAlarm(); alarmInterval = setInterval(playFriendlyAlarm, 1500); 
+        }
+
+        function playFX(f, t, d) {
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.connect(g); g.connect(audioCtx.destination);
+            o.type = t; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+            g.gain.setValueAtTime(0.5, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + d);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        function stopTimer() { clearInterval(timerInterval); stopAlarm(); document.getElementById('timer-display').innerText = "01:00"; }
+        function toggleMode() { document.getElementById('col-b').classList.toggle('hidden-team'); setTimeout(() => window.dispatchEvent(new Event('resize')), 100); }
+        function changeScore(team, val) { scores[team] = Math.max(0, scores[team] + val); document.getElementById(`score-${team}`).innerText = scores[team]; }
+        function shuffleBank() { if(confirm("Shuffle?")) { bank.sort(() => Math.random() - 0.5); location.reload(); } }
+        
+        function resetTeam(team) { 
+            const active = bank.filter(q => q.text || q.media); 
+            if(isSynced) {
+                const newOrder = active.map(x => ({...x})).sort(() => Math.random() - 0.5);
+                decks.a = newOrder;
+                decks.b = JSON.parse(JSON.stringify(newOrder));
+                document.getElementById(`finish-a`).style.display = 'none'; 
+                document.getElementById(`finish-b`).style.display = 'none'; 
+                prepNext('a');
+                prepNext('b');
+            } else {
+                decks[team] = active.map(x => ({...x})).sort(() => Math.random() - 0.5);
+                document.getElementById(`finish-${team}`).style.display = 'none'; 
+                prepNext(team); 
+            }
+        }
+        function exitToSetup() { location.reload(); }
+        function clearAllData() { if(confirm("Wipe all data?")) { indexedDB.deleteDatabase(DB_NAME); location.reload(); } }
+    </script>
+</body>
+</html>
